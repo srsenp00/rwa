@@ -821,6 +821,17 @@ test("add property: flat must be in the registry (else committee contacts); bloc
   assert.equal((await committee.req("GET", "/api/property/choices")).status, 403, "the committee does not add properties");
 });
 
+test("view as: the owner's dues shown are those of the flat picked in the view-as bar", async () => {
+  const j = jar();
+  await googleSignIn(j, "super-admin");
+  const cookie = Object.entries(j.cookies).map(([k, v]) => `${k}=${v}`).join("; ");
+  const summary = await fetch(base + "/api/my-dues-summary", { headers: { Cookie: cookie, "X-View-Role": "owner", "X-View-Flat": "A-103" } });
+  const data = await summary.json();
+  assert.equal(summary.status, 200);
+  assert.ok(data.flats.some(f => f.flat === "A-103"), "shows the picked flat, not the super admin's own record");
+  assert.ok(!data.flats.some(f => f.flat === "-"), "never shows the flat '-' of the super admin's record");
+});
+
 test("view as: the super admin picks a flat from the registry; an unknown flat is ignored; the flat list is for the super admin only", async () => {
   const j = jar();
   await googleSignIn(j, "super-admin");

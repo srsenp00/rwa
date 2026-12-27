@@ -1184,6 +1184,11 @@ const accountFlatKeys = (db, userId) => {
   if (!u) return [];
   return [...new Set([u.flat, ...(u.properties || []).map(p => p.flat)].map(flatKey).filter(Boolean))];
 };
+// The flats whose dues a request shows. A super admin viewing as an owner sees the flat chosen in the view-as bar
+// (not the super admin's own record); otherwise the account's flats.
+const flatKeysFor = (db, user) => user.viewingAs
+  ? (user.flat && user.flat !== "-" ? [flatKey(user.flat)] : [])
+  : accountFlatKeys(db, user.id);
 app.get("/api/dues", need("dues.read.all", "dues.read.own"), wrap(async (req, res) => {
   if (req.user.role === "rwa_admin") await runMonthlyDues(); // the committee's view also creates any missing monthly dues
   const db = await loadDB();
@@ -1192,7 +1197,7 @@ app.get("/api/dues", need("dues.read.all", "dues.read.own"), wrap(async (req, re
   const withCharges = (list) => list.map(d => ({ ...d, amount: chargeOf(db, d).amount, gst: chargeOf(db, d).gst, ...dueCharges(db, d, today) }));
   if (isAdmin(req.user)) return res.json(withCharges(all));
   // Owners and family members see the dues of every flat on their account, not only the main flat.
-  const keys = accountFlatKeys(db, req.user.id);
+  const keys = flatKeysFor(db, req.user);
   res.json(withCharges(all.filter(d => keys.includes(flatKey(d.flat)))));
 }));
 // Issues a statement: its number in the yearly register (April to March), a fingerprint of its figures, and a signed
@@ -1218,7 +1223,7 @@ function issueStatement(db, rows, society, user, opts = {}) {
 app.get("/api/my-dues-report", need("dues.read.own"), wrap(async (req, res) => {
   const db = await loadDB();
   const society = societyNames(db)[0] || "";
-  const keys = accountFlatKeys(db, req.user.id);
+  const keys = flatKeysFor(db, req.user);
   const main = flatKey(req.user.flat);
   const rows = reportRowsFor(db, keys, main, society);
   // The record whose name is on the statement, so the tax numbers and the name always come from the same society.
@@ -1257,7 +1262,7 @@ h1{font-size:22px;margin:0 0 8px}.ok{color:#0f766e}.bad{color:#b42318}p{line-hei
 app.get("/api/my-dues-summary", need("dues.read.own"), wrap(async (req, res) => {
   const db = await loadDB();
   const society = societyNames(db)[0] || "";
-  const keys = accountFlatKeys(db, req.user.id);
+  const keys = flatKeysFor(db, req.user);
   const main = flatKey(req.user.flat);
   const flats = keys.map(key => {
     const reg = (db.flats || []).find(f => flatKey(f.flat) === key);
